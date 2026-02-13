@@ -1,0 +1,195 @@
+   PROJECT: Film Rental Business Analytics
+   DATABASE: Sakila
+   OBJECTIVE:
+   Analyze customer behavior, revenue trends, store performance,
+   and product insights using structured SQL queries.
+   ============================================================ */
+
+
+/* ================================
+   1. CUSTOMER ANALYTICS
+   ================================ */
+
+/* Customers from Store 2 for email campaign */
+SELECT first_name, last_name, email
+FROM customer
+WHERE store_id = 2;
+
+
+/* Most Spending Customers */
+SELECT c.customer_id,
+       CONCAT(c.first_name, ' ', c.last_name) AS customer_name,
+       SUM(p.amount) AS total_spent
+FROM customer c
+JOIN payment p ON c.customer_id = p.customer_id
+GROUP BY c.customer_id
+ORDER BY total_spent DESC;
+
+
+/* Customers who rented at least 3 times */
+SELECT c.customer_id,
+       CONCAT(c.first_name, ' ', c.last_name) AS customer_name,
+       COUNT(r.rental_id) AS total_rentals
+FROM customer c
+JOIN rental r ON c.customer_id = r.customer_id
+GROUP BY c.customer_id
+HAVING COUNT(r.rental_id) >= 3
+ORDER BY total_rentals DESC;
+
+
+/* Last rental date of every customer */
+SELECT c.customer_id,
+       MAX(r.rental_date) AS last_rental_date
+FROM customer c
+JOIN rental r ON c.customer_id = r.customer_id
+GROUP BY c.customer_id;
+
+
+
+/* ================================
+   2. REVENUE ANALYSIS
+   ================================ */
+
+/* Revenue per Movie */
+SELECT f.title,
+       COUNT(r.rental_id) AS total_rentals,
+       f.rental_rate,
+       COUNT(r.rental_id) * f.rental_rate AS revenue_per_movie
+FROM film f
+JOIN inventory i ON f.film_id = i.film_id
+JOIN rental r ON i.inventory_id = r.inventory_id
+GROUP BY f.film_id
+ORDER BY revenue_per_movie DESC;
+
+
+/* Revenue per Store */
+SELECT s.store_id,
+       SUM(p.amount) AS total_revenue
+FROM store s
+JOIN inventory i ON s.store_id = i.store_id
+JOIN rental r ON i.inventory_id = r.inventory_id
+JOIN payment p ON r.rental_id = p.rental_id
+GROUP BY s.store_id
+ORDER BY total_revenue DESC;
+
+
+/* Revenue Per Month */
+SELECT DATE_FORMAT(payment_date, '%Y-%m') AS month,
+       SUM(amount) AS monthly_revenue
+FROM payment
+GROUP BY month
+ORDER BY month;
+
+
+/* Revenue by Rating (PG-13, R) */
+SELECT s.store_id,
+       f.rating,
+       SUM(p.amount) AS total_revenue
+FROM store s
+JOIN inventory i ON s.store_id = i.store_id
+JOIN rental r ON i.inventory_id = r.inventory_id
+JOIN payment p ON r.rental_id = p.rental_id
+JOIN film f ON f.film_id = i.film_id
+WHERE f.rating IN ('PG-13', 'R')
+GROUP BY s.store_id, f.rating
+ORDER BY total_revenue DESC;
+
+
+
+/* ================================
+   3. RENTAL TRENDS
+   ================================ */
+
+/* Monthly Rental Volume */
+SELECT DATE_FORMAT(rental_date, '%Y-%m') AS month,
+       COUNT(*) AS total_rentals
+FROM rental
+GROUP BY month
+ORDER BY month;
+
+
+/* Unique Renters Per Month */
+SELECT DATE_FORMAT(rental_date, '%Y-%m') AS month,
+       COUNT(DISTINCT customer_id) AS unique_customers
+FROM rental
+GROUP BY month
+ORDER BY month;
+
+
+/* First and Last Rental in Database */
+SELECT MIN(rental_date) AS first_rental_date,
+       MAX(rental_date) AS last_rental_date
+FROM rental;
+
+
+
+/* ================================
+   4. PRODUCT ANALYTICS
+   ================================ */
+
+/* Most Rented Films */
+SELECT f.title,
+       COUNT(r.rental_id) AS total_rentals
+FROM film f
+JOIN inventory i ON f.film_id = i.film_id
+JOIN rental r ON i.inventory_id = r.inventory_id
+GROUP BY f.film_id
+ORDER BY total_rentals DESC;
+
+
+/* Rentals by Genre (Comedy, Sports, Family) */
+SELECT c.name AS category,
+       COUNT(r.rental_id) AS total_rentals
+FROM category c
+JOIN film_category fc ON c.category_id = fc.category_id
+JOIN film f ON fc.film_id = f.film_id
+JOIN inventory i ON f.film_id = i.film_id
+JOIN rental r ON i.inventory_id = r.inventory_id
+WHERE c.name IN ('Comedy', 'Sports', 'Family')
+GROUP BY c.name
+ORDER BY total_rentals DESC;
+
+
+/* Film rating distribution per store */
+SELECT s.store_id,
+       f.rating,
+       COUNT(*) AS total_films
+FROM store s
+JOIN inventory i ON s.store_id = i.store_id
+JOIN film f ON f.film_id = i.film_id
+GROUP BY s.store_id, f.rating
+ORDER BY s.store_id;
+
+
+
+/* ================================
+   5. CUSTOMER REWARD SEGMENTATION
+   ================================ */
+
+/* Active Customers */
+CREATE TEMPORARY TABLE active_customers AS
+SELECT c.customer_id,
+       c.first_name,
+       c.last_name,
+       c.email
+FROM customer c
+WHERE c.active = 1;
+
+
+/* High Frequency Customers (30+ rentals) */
+CREATE TEMPORARY TABLE reward_customers AS
+SELECT customer_id,
+       COUNT(rental_id) AS total_rentals
+FROM rental
+GROUP BY customer_id
+HAVING COUNT(rental_id) >= 30;
+
+
+/* Reward Eligible Active Customers */
+SELECT a.customer_id,
+       a.first_name,
+       a.last_name,
+       a.email
+FROM active_customers a
+JOIN reward_customers r
+ON a.customer_id = r.customer_id;
